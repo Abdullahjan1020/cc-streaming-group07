@@ -1,8 +1,6 @@
 # Apache SkyWalking Helm chart 5.0.0
-# OAP 11.0.0 requires BanyanDB API 0.11 (BanyanDB 0.11.x).
+# OAP 11.0.0 is compatible with BanyanDB 0.11.x.
 # Tuned for the single-node local Kind lab cluster.
-
-labelStyle: legacy
 
 elasticsearch:
   enabled: false
