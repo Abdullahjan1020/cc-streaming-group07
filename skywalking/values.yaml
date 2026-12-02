@@ -1,0 +1,43 @@
+# Apache SkyWalking Helm chart 5.0.0
+# OAP 11.0.0 requires BanyanDB API 0.11 (BanyanDB 0.11.x).
+# Tuned for the single-node local Kind lab cluster.
+
+labelStyle: legacy
+
+elasticsearch:
+  enabled: false
+
+banyandb:
+  enabled: true
+  image:
+    tag: "0.11.0"
+  standalone:
+    enabled: true
+  cluster:
+    enabled: false
+
+oap:
+  image:
+    tag: "11.0.0"
+  storageType: banyandb
+  replicas: 1
+  ports:
+    grpc: 11800
+    rest: 12800
+    admin: 17128
+  javaOpts: "-Xms512m -Xmx1g"
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+
+ui:
+  enabled: true
+  replicas: 1
+  image:
+    tag: "horizon-1.0.0"
+  service:
+    type: ClusterIP
