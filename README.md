@@ -1,509 +1,386 @@
-# Cloud Computing Group 07
+# Group 07 — Service Mesh Microservices Platform
 
-Group 07 semester project: a Python 3.12 FastAPI microservices platform for a
-cloud-native service mesh, API gateway routing, distributed infrastructure,
-monitoring preparation, and controlled resilience experiments.
+A cloud-native microservices platform built for the SE-315 Cloud Computing semester project. The system contains four FastAPI services, Apache APISIX as the API gateway, Kubernetes for orchestration, Istio/Envoy for service-to-service traffic management and mutual TLS configuration, and Apache SkyWalking for distributed tracing.
 
-Repository: `Abdullahjan1020/cc-streaming-group07`
+**Project:** Service Mesh Microservices Platform with APISIX, SkyWalking and Chaos Engineering  
+**Group:** 07  
+**Members:** Abdullah Jan (Leader), Abdullah Khan, Muhammad Rumman Ul Haq  
+**Repository:** https://github.com/Abdullahjan1020/cc-streaming-group07
 
-## Current Implementation Status
+---
 
-Locally runtime-tested components:
+## 1. Project Overview
 
-- Four independent FastAPI microservices
-- MongoDB as the only primary database
-- Redis caching and session storage
-- Docker Compose local infrastructure
-- APISIX gateway routing and route bootstrap
-- Hardened local Docker images for all four application services
-- Unit tests for the four services
+The goal is to demonstrate how a distributed application can be built, deployed, observed, and made more resilient using cloud-native technologies.
 
-Statically validated Kubernetes and Istio configuration:
+A client sends requests through APISIX. The gateway forwards each request to the appropriate microservice. The services communicate with one another where needed, store application data in MongoDB, and use Redis for caching/session-related data. Kubernetes runs the workloads, Istio/Envoy manages service-to-service communication, and SkyWalking collects distributed traces.
 
-- Kubernetes base manifests and AKS Kustomize overlay
-- Istio PeerAuthentication, DestinationRule, and VirtualService manifests
-- Kubernetes manifests
-- AKS overlay placeholders
-- Istio sidecars and mTLS
-- NetworkPolicies
-- Istio native-sidecar bootstrap lifecycle
-- APISIX-to-Kubernetes routing
+The project also includes resilience policies such as rate limiting and circuit breaking. Canary releases, controlled fault-injection experiments, and performance comparisons are the next implementation milestones.
 
-Not yet implemented or runtime-validated:
+### Project objectives
 
-- SkyWalking configuration and deployment
-- Prometheus configuration and deployment
-- Grafana dashboards
-- A live AKS cluster
-- ACR creation and image pushing
-- Canary releases
-- Controlled fault-injection experiments
+- Build and deploy four independent microservices.
+- Route external API traffic through Apache APISIX.
+- Run the platform on Kubernetes.
+- Manage service-to-service traffic with Istio and Envoy.
+- Configure service identity and mTLS policies.
+- Trace cross-service requests with Apache SkyWalking.
+- Apply rate limiting and circuit-breaker policies.
+- Implement a canary release workflow.
+- Run controlled fault-injection experiments.
+- Measure latency, throughput, and service-mesh overhead.
 
-## Architecture
+## 2. Architecture
 
 ```text
-External client
-  -> APISIX LoadBalancer/Gateway
-  -> FastAPI application Services
-  -> MongoDB / Redis
+                         Client
+                           |
+                           v
+                    Apache APISIX
+                     API Gateway
+                           |
+             +-------------+-------------+
+             |             |             |
+             v             v             v
+         User Service  Product Service  Order Service
+             |             ^             |
+             |             |             |
+             |             +-------------+
+             |                           |
+             |                           v
+             |                   Notification Service
+             |                           |
+             +-------------+-------------+
+                           |
+                 MongoDB and Redis
 
-Docker Compose local environment:
-  User, Product, Order, Notification
-  -> MongoDB
-  -> Redis
-
-AKS target environment:
-  APISIX LoadBalancer
-  -> Kubernetes Services
-  -> Istio/Envoy sidecars
-  -> FastAPI application Pods
-
-Order Service
-  -> Product Service
-  -> Notification Service
+       Kubernetes runs the application workloads.
+       Istio / Envoy manages service-to-service traffic.
+       Apache SkyWalking collects distributed traces.
 ```
 
-APISIX remains the external API gateway. The Kubernetes design does not add an
-Istio IngressGateway. Istio manifests are intended for the application mesh;
-MongoDB, Redis, and etcd are designed to run outside sidecar injection.
+**Request example:** An order request reaches APISIX and is routed to Order Service. Order Service checks product availability through Product Service, creates the order, and triggers Notification Service to record an order-created notification. The cross-service request can be inspected through SkyWalking traces.
 
-## Technology Stack
+## 3. Technology Stack
 
-- Python 3.12
-- FastAPI
-- PyMongo Async through `AsyncMongoClient`
-- Redis
-- MongoDB
-- Apache APISIX
-- etcd
-- Istio and Envoy
-- Docker and Docker Compose
-- Kubernetes and Azure Kubernetes Service
-- Kustomize
-- Pytest and HTTPX
-- Optional/future: SkyWalking, Prometheus, and Grafana
+| Area | Technology |
+|---|---|
+| Application services | Python 3.12, FastAPI, Uvicorn |
+| Primary database | MongoDB |
+| Cache / session support | Redis |
+| API gateway | Apache APISIX 3.12 |
+| Gateway configuration store | etcd |
+| Containers | Docker |
+| Orchestration | Kubernetes (local Kind cluster) |
+| Service mesh | Istio 1.32 / Envoy |
+| Distributed tracing | Apache SkyWalking 11 / Horizon UI |
+| Trace storage | Apache BanyanDB |
+| Testing | Pytest, HTTPX |
+| Planned monitoring / metrics | Prometheus, Grafana |
+| Planned load testing | k6 or Locust |
 
-MongoDB is the only primary database. PostgreSQL is not used. Motor is not used.
+MongoDB is the project's primary database. PostgreSQL and Motor are not used.
 
-## Microservices
+## 4. Microservices
 
-| Service | Port | MongoDB database | Responsibility |
+| Service | Port | Database | Responsibility |
 |---|---:|---|---|
-| User | 8001 | `user_db` | Registration, login, and user profile |
-| Product | 8002 | `product_db` | Product creation, listing, retrieval, update, and deletion |
-| Order | 8003 | `order_db` | Order creation/retrieval, status management, and product availability validation |
-| Notification | 8004 | `notification_db` | Notification creation and order-related notification history |
+| User Service | 8001 | `user_db` | Registration, authentication, and user profiles |
+| Product Service | 8002 | `product_db` | Product creation, listing, retrieval, updates, and deletion |
+| Order Service | 8003 | `order_db` | Order creation/retrieval, status updates, and product availability checks |
+| Notification Service | 8004 | `notification_db` | Notification creation and notification history |
 
-### User Service
+### Main API endpoints
 
-- `POST /users/register`
-- `POST /auth/login`
-- `GET /users/me`
-- `GET /health`
+| Service | Endpoints |
+|---|---|
+| User | `POST /users/register`, `POST /auth/login`, `GET /users/me`, `GET /health` |
+| Product | `POST /products`, `GET /products`, `GET /products/{product_id}`, `PATCH /products/{product_id}`, `DELETE /products/{product_id}`, `GET /health` |
+| Order | `POST /orders`, `GET /orders/{order_id}`, `GET /users/{user_id}/orders`, `PATCH /orders/{order_id}/status`, `GET /health` |
+| Notification | `POST /notifications`, `GET /notifications`, `GET /health` |
 
-### Product Service
+## 5. Current Implementation Status
 
-- `POST /products`
-- `GET /products`
-- `GET /products/{product_id}`
-- `PATCH /products/{product_id}`
-- `DELETE /products/{product_id}`
-- `GET /health`
+This status reflects work completed and tested in the local Kind/Kubernetes environment. A configured feature is not automatically considered fully validated under every failure condition.
 
-Product list and item responses use Redis caching where configured.
+| Component / milestone | Status |
+|---|---|
+| Four FastAPI microservices | Implemented |
+| MongoDB and Redis | Deployed in local Kubernetes |
+| Docker images for the four services | Built for local use |
+| APISIX gateway and Kubernetes routes | Deployed and tested |
+| Service-to-service order workflow | Tested successfully |
+| Orders rate limiting | Configured and tested (60 requests / 60 seconds per source IP; excess requests return 429) |
+| APISIX circuit breaker | Configured and failure/recovery behavior tested |
+| Kubernetes Kind cluster | Running locally |
+| Istio / Envoy sidecar injection | Enabled for APISIX and the four application services |
+| Istio PeerAuthentication | Applied; application services use STRICT and APISIX has port-specific policies |
+| Istio DestinationRules / VirtualServices | Applied |
+| Envoy proxy connectivity and TLS configuration | Inspected; active certificates and TLS configuration confirmed |
+| SkyWalking tracing | Deployed; four services registered and cross-service order trace observed |
+| Canary release | Not implemented yet |
+| Controlled chaos / fault-injection experiments | Not implemented yet |
+| Performance benchmark and mesh-overhead comparison | Not completed yet |
+| Prometheus / Grafana dashboards | Not implemented yet |
+| AKS deployment | Not performed; local Kind is the current development environment |
+| Technical report, presentation, and demo video | Remaining deliverables |
 
-### Order Service
+**Validation note:** Istio policies, proxy connectivity, certificates, and successful application traffic have been checked. A separate negative test proving that plaintext traffic is rejected by STRICT policies has not yet been completed.
 
-- `POST /orders`
-- `GET /orders/{order_id}`
-- `GET /users/{user_id}/orders`
-- `PATCH /orders/{order_id}/status`
-- `GET /health`
+## 6. Repository Layout
 
-Order creation validates product availability through the Product Service.
-
-### Notification Service
-
-- `POST /notifications`
-- `GET /notifications`
-- `GET /health`
-
-## Data and Cache
-
-MongoDB and Redis are used by Docker Compose and Kubernetes manifests:
-
-- MongoDB: `mongodb://mongodb:27017` locally
-- Redis: `redis://redis:6379/0` locally
-- MongoDB databases: `user_db`, `product_db`, `order_db`, `notification_db`
-- Redis cache and user session storage
-- Named Docker volumes preserve local MongoDB and Redis data
-
-PostgreSQL and Motor are not used.
-
-## Docker Compose Local Environment
-
-Copy the environment template:
-
-```powershell
-Copy-Item .env.example .env
+```text
+.
+├── apisix/                  # APISIX configuration and route definitions
+├── infrastructure/          # Supporting infrastructure configuration
+├── istio/
+│   ├── routing/             # DestinationRules and VirtualServices
+│   ├── resilience/          # PeerAuthentication and resilience policies
+│   ├── gateway/              # Gateway-related configuration
+│   └── fault-injection/      # Planned fault-injection manifests
+├── kubernetes/
+│   ├── base/                # Namespace, services, deployments, data stores, APISIX
+│   └── overlays/             # Environment-specific overlays
+├── monitoring/
+│   ├── prometheus/           # Planned Prometheus configuration
+│   └── grafana/              # Planned Grafana dashboards
+├── services/
+│   ├── user-service/
+│   ├── product-service/
+│   ├── order-service/
+│   ├── notification-service/
+│   └── shared/
+├── skywalking/               # SkyWalking deployment notes and values
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── e2e/
+│   └── load/
+├── scripts/                  # Helper and validation scripts
+├── docs/                     # Architecture, deployment, report and demo material
+├── presentation/
+├── docker-compose.yml
+├── pyproject.toml
+└── README.md
 ```
 
-Start the complete local stack:
+## 7. Prerequisites
 
-```powershell
-docker compose up -d --build
-```
+For the local Docker Compose environment:
 
-Start only data dependencies:
+- Docker Engine or Docker Desktop with Docker Compose.
+- Git.
 
-```powershell
-docker compose up -d mongodb redis
-```
+For the Kubernetes environment:
 
-Check container status:
+- Docker
+- kubectl
+- Kind
+- Helm
+- Istio CLI (`istioctl`)
 
-```powershell
-docker compose ps
-```
+The current development/test setup uses a local Kind cluster named `group07`, with workloads in the `group07` namespace. Azure Kubernetes Service is not required for local development.
 
-Check direct service health:
+## 8. Run Locally with Docker Compose
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8001/health
-Invoke-RestMethod http://127.0.0.1:8002/health
-Invoke-RestMethod http://127.0.0.1:8003/health
-Invoke-RestMethod http://127.0.0.1:8004/health
-```
+1. Clone the repository:
 
-Stop containers while preserving named-volume data:
+   ```bash
+   git clone https://github.com/Abdullahjan1020/cc-streaming-group07.git
+   cd cc-streaming-group07
+   ```
 
-```powershell
+2. Create a local environment file from the template:
+
+   **Linux / macOS / WSL**
+   ```bash
+   cp .env.example .env
+   ```
+
+   **PowerShell**
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+3. Review the values in `.env`. Use local development secrets; never commit the populated file.
+
+4. Build and start the stack:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+5. Check the containers:
+
+   ```bash
+   docker compose ps
+   ```
+
+6. Check service health:
+
+   ```bash
+   curl http://127.0.0.1:8001/health
+   curl http://127.0.0.1:8002/health
+   curl http://127.0.0.1:8003/health
+   curl http://127.0.0.1:8004/health
+   ```
+
+The local APISIX gateway listens on `http://127.0.0.1:8000` when the Compose stack is running.
+
+To stop the stack while preserving named-volume data:
+
+```bash
 docker compose down
 ```
 
-Do not use `docker compose down -v` unless local database data should be removed.
+Do not use `docker compose down -v` unless you intentionally want to remove the persisted local database volumes.
 
-## APISIX Gateway
+## 9. Deploy to the Local Kubernetes Cluster
 
-Local APISIX and etcd are available through Docker Compose.
+The Kubernetes base manifests are under `kubernetes/base/`. The current lab setup uses Kind and the `group07` namespace.
 
-- Public gateway: `127.0.0.1:8000`
-- Internal APISIX Admin API: `apisix:9180`
-- APISIX gateway listener: container port `9080`
-- APISIX configuration: `apisix/config.yaml`
-- Route definitions: `apisix/routes/*.json`
-- etcd image: `quay.io/coreos/etcd:v3.5.17`
+Check the active cluster and namespace:
 
-The Docker Compose bootstrap registers these routes:
-
-| Gateway route | Local upstream |
-|---|---|
-| `/gateway/health` | `user-service:8001/health` |
-| `/api/users/*` | `user-service:8001` |
-| `/api/auth/*` | `user-service:8001` |
-| `/api/products/*` | `product-service:8002` |
-| `/api/orders/*` | `order-service:8003` |
-| `/api/users/*/orders` | `order-service:8003` |
-| `/api/notifications/*` | `notification-service:8004` |
-
-Gateway test script:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\test-apisix.ps1
+```bash
+kubectl config current-context
+kubectl get nodes
+kubectl get pods -n group07
 ```
 
-The Kubernetes manifests contain separate APISIX Kubernetes route
-configuration with Kubernetes Service DNS upstreams. Docker Compose route files
-remain unchanged.
+Apply the base manifests:
 
-### Kubernetes Rate Limiting and Circuit Breaker
-
-The Kubernetes orders route in
-`kubernetes/base/apisix/routes-configmap.yaml` keeps its existing
-`proxy-rewrite` configuration and adds these APISIX 3.12 plugins:
-
-- `limit-count` allows 60 requests per 60-second fixed window per source IP and
-  returns HTTP `429` when the quota is exceeded. It uses local counters on each
-  APISIX instance; clients sharing a source IP share a quota. The current APISIX
-  Deployment has one replica, so this is a per-instance limit. If the gateway
-  is scaled out, each replica will maintain its own counter.
-- `api-breaker` considers upstream responses `500`, `502`, `503`, or `504`
-  unhealthy. After 3 failures, it returns HTTP `503` while the circuit is open.
-  The breaker backs off up to 30 seconds and can recover after 2 upstream
-  responses with status `200`, `201`, `202`, or `204`.
-
-The exact plugin configuration is:
-
-```json
-{
-  "limit-count": {
-    "count": 60,
-    "time_window": 60,
-    "key_type": "var",
-    "key": "remote_addr",
-    "policy": "local",
-    "rejected_code": 429,
-    "show_limit_quota_header": true
-  },
-  "api-breaker": {
-    "break_response_code": 503,
-    "max_breaker_sec": 30,
-    "unhealthy": {
-      "http_statuses": [500, 502, 503, 504],
-      "failures": 3
-    },
-    "healthy": {
-      "http_statuses": [200, 201, 202, 204],
-      "successes": 2
-    }
-  }
-}
-```
-
-After changing the Kubernetes route ConfigMap, delete and recreate the
-bootstrap Job to upload the routes to the APISIX Admin API:
-
-```powershell
-kubectl delete job apisix-config -n group07 --ignore-not-found
+```bash
 kubectl apply -k kubernetes/base
-kubectl wait --for=condition=complete job/apisix-config -n group07 --timeout=120s
-kubectl logs job/apisix-config -n group07
 ```
 
-The logs should end with `APISIX routes configured`. To inspect the registered
-orders route, start this port-forward in one terminal:
+Check workloads and services:
 
-```powershell
-kubectl port-forward -n group07 svc/apisix-admin 9180:9180
+```bash
+kubectl get deployments -n group07
+kubectl get pods -n group07 -o wide
+kubectl get services -n group07
 ```
 
-In another PowerShell terminal, read the key from the Kubernetes Secret into a
-variable and request the route. The key is sent in a header and is not printed:
+The application images must be available to the Kind node before starting workloads. Build images from the service directories and load them into the Kind cluster when required:
 
-```powershell
-$encodedKey = kubectl get secret application-secrets -n group07 -o jsonpath='{.data.apisix-admin-key}'
-$adminKey = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encodedKey))
-Invoke-RestMethod -Uri http://127.0.0.1:9180/apisix/admin/routes/orders -Headers @{ "X-API-KEY" = $adminKey } | ConvertTo-Json -Depth 20
-Remove-Variable adminKey, encodedKey
+```bash
+docker build -t group07/user-service:latest ./services/user-service
+docker build -t group07/product-service:latest ./services/product-service
+docker build -t group07/order-service:latest ./services/order-service
+docker build -t group07/notification-service:latest ./services/notification-service
+
+kind load docker-image group07/user-service:latest --name group07
+kind load docker-image group07/product-service:latest --name group07
+kind load docker-image group07/order-service:latest --name group07
+kind load docker-image group07/notification-service:latest --name group07
 ```
 
-The returned route should include both `limit-count` and `api-breaker` under
-`plugins`. Normal orders requests continue to the order service; requests over
-the configured per-IP quota should receive HTTP `429` with rate-limit quota
-headers. After the configured upstream failures, requests while the circuit is
-open should receive HTTP `503`, followed by recovery after healthy upstream
-responses. Runtime circuit-breaker testing still requires an isolated failure
-test; do not induce upstream failures on a live environment.
+If the cluster already has the required images, do not rebuild or reload them unnecessarily.
 
-These settings apply to the Kubernetes route only. `apisix/routes/orders.json`
-is the separate Docker Compose route configuration and remains unchanged.
+## 10. APISIX Gateway
 
-## Python Testing
+APISIX is the external entry point for the application. Kubernetes routes forward requests to the corresponding Kubernetes Service.
 
-Activate the existing virtual environment:
+| Gateway path | Upstream service |
+|---|---|
+| `/gateway/health` | User Service |
+| `/api/users`, `/api/auth` | User Service |
+| `/api/products` | Product Service |
+| `/api/orders`, `/api/users/{user_id}/orders` | Order Service |
+| `/api/notifications` | Notification Service |
 
-```powershell
-.\.venv\Scripts\Activate.ps1
+The Orders route has the following resilience configuration:
+
+- **Rate limiting:** 60 requests per 60-second window per source IP; rejected requests receive HTTP 429.
+- **Circuit breaker:** configured to open after three unhealthy upstream responses and return HTTP 503 while open; configured healthy responses allow recovery.
+
+The Kubernetes APISIX configuration is maintained separately from the Docker Compose route configuration. See `apisix/` and `kubernetes/base/apisix/` before changing gateway routes.
+
+## 11. Istio and Envoy Service Mesh
+
+Istio manages internal service-to-service communication through Envoy sidecar proxies.
+
+The repository's Istio manifests include:
+
+- PeerAuthentication policies.
+- DestinationRules with mutual-TLS upstream configuration.
+- VirtualServices for internal application services.
+- Connection-pool and outlier-detection settings.
+
+The current local cluster has Istio 1.32.0. Sidecars are connected for APISIX and the four application services. Application services use STRICT PeerAuthentication. APISIX has port-specific policy: public gateway port 9080 is excluded from mTLS, while admin port 9180 uses STRICT policy.
+
+Apply or inspect the Istio configuration only after confirming the target cluster and namespace:
+
+```bash
+kubectl apply -f istio/routing/destination-rules.yaml
+kubectl apply -f istio/routing/virtual-services.yaml
+kubectl apply -f istio/resilience/peer-authentication.yaml
+
+istioctl proxy-status
+istioctl analyze -n group07
 ```
 
-Install the project with development dependencies:
+These commands apply the current repository manifests; review diffs before applying future changes to a running cluster.
 
-```powershell
+## 12. SkyWalking Distributed Tracing
+
+Apache SkyWalking is used to observe requests that cross service boundaries. The Python services are instrumented with the SkyWalking Python agent and report traces to the OAP collector. Trace data is stored in BanyanDB and viewed through the Horizon UI.
+
+The local deployment has been brought up in the `group07` namespace. All four services have been registered, and a cross-service order trace involving Order, Product, and Notification services has been observed.
+
+See `skywalking/README.md` and `skywalking/values.yaml` for repository-side deployment notes and configuration.
+
+## 13. Tests
+
+Install the project and development dependencies in a virtual environment:
+
+```bash
 python -m pip install -e ".[dev]"
 ```
 
 Run unit tests:
 
-```powershell
+```bash
 python -m pytest tests/unit -v
 ```
 
-Check dependencies:
+Check installed dependencies:
 
-```powershell
+```bash
 python -m pip check
 ```
 
-## Container Images
+For live Kubernetes integration tests, ensure the target cluster is the intended local Kind cluster and that required services are healthy before sending requests.
 
-All four application images have been built and tested locally as version
-`v1.0.0`:
+## 14. Security
 
-```text
-group07/user-service:v1.0.0
-group07/product-service:v1.0.0
-group07/order-service:v1.0.0
-group07/notification-service:v1.0.0
-```
+- Do not commit `.env`, real API keys, JWT secrets, passwords, certificates, private keys, or Kubernetes Secret values.
+- Use `.env.example` only for non-sensitive placeholders.
+- Create real Kubernetes Secrets locally or through a secure deployment process.
+- Keep APISIX Admin API credentials private.
+- Use non-root containers for application workloads.
+- Review third-party image versions and configuration before production deployment.
 
-Build each image individually:
+## 15. Remaining Work
 
-```powershell
-docker build -t group07/user-service:v1.0.0 ./services/user-service
-docker build -t group07/product-service:v1.0.0 ./services/product-service
-docker build -t group07/order-service:v1.0.0 ./services/order-service
-docker build -t group07/notification-service:v1.0.0 ./services/notification-service
-```
+The following milestones remain open and are tracked as GitHub Issues:
 
-The service Dockerfiles:
+1. Implement and validate a canary release for Product Service using separate stable/canary workloads and weighted Istio routing.
+2. Implement controlled fault-injection experiments and document recovery behavior with trace evidence.
+3. Add performance/load testing and monitoring evidence, including P50/P95/P99 latency, throughput, and service-mesh overhead.
 
-- Use Python `3.12-slim`
-- Install dependencies before changing users
-- Run as UID/GID `10001`
-- Set `PYTHONDONTWRITEBYTECODE=1`
-- Set `PYTHONUNBUFFERED=1`
-- Include service-specific `.dockerignore` files
-- Preserve ports `8001` through `8004`
+The final academic deliverables also include:
 
-No image has been pushed to a registry.
+- A technical report of up to 12 pages.
+- A 5–8 minute demo video showing architecture, a live demonstration, and performance results.
+- Presentation slides covering the problem, architecture, technical challenges, results, and future work.
 
-## Kubernetes and AKS
+## 16. Team
 
-Kubernetes manifests are located under [kubernetes/base/](/C:/Users/user/Desktop/5th%20Sem/Cloud%20Computing/cc-streaming-group07/kubernetes/base)
-and [kubernetes/overlays/aks/](/C:/Users/user/Desktop/5th%20Sem/Cloud%20Computing/cc-streaming-group07/kubernetes/overlays/aks).
+- **Abdullah Jan** — Team Leader
+- **Abdullah Khan** — Team Member
+- **Muhammad Rumman Ul Haq** — Team Member
 
-The base includes:
+## License
 
-- Namespace and service accounts
-- Four application Deployments and Services
-- MongoDB StatefulSet, Service, and PVC
-- Redis Deployment, Service, and 1 GiB PVC
-- etcd StatefulSet, Service, and PVC
-- APISIX Deployment, public LoadBalancer, internal Admin Service, and bootstrap Job
-- NetworkPolicies
-- Example Secret template
-
-The AKS overlay provides image placeholders and AKS resource patches:
-
-```text
-REPLACE_WITH_ACR/user-service:REPLACE_WITH_IMAGE_TAG
-REPLACE_WITH_ACR/product-service:REPLACE_WITH_IMAGE_TAG
-REPLACE_WITH_ACR/order-service:REPLACE_WITH_IMAGE_TAG
-REPLACE_WITH_ACR/notification-service:REPLACE_WITH_IMAGE_TAG
-```
-
-These placeholders must be replaced with an approved ACR repository and immutable
-release tag before deployment. No ACR name or Azure credential is present in
-the repository.
-
-Render manifests:
-
-```powershell
-kubectl kustomize kubernetes/base
-kubectl kustomize kubernetes/overlays/aks
-```
-
-Validate Kubernetes and Istio files when local tools are available:
-
-```powershell
-kubectl kustomize istio
-istioctl validate -f istio/routing/destination-rules.yaml `
-  -f istio/routing/virtual-services.yaml `
-  -f istio/resilience/peer-authentication.yaml
-```
-
-The Kubernetes base and AKS overlay have passed static Kustomize rendering.
-They have not been deployed or runtime-tested against AKS.
-
-## Istio and Envoy
-
-Istio manifests under [istio/](/C:/Users/user/Desktop/5th%20Sem/Cloud%20Computing/cc-streaming-group07/istio)
-define:
-
-- PeerAuthentication for APISIX workload ports
-- STRICT mTLS for the four application workloads
-- DISABLE mTLS on APISIX public workload port `9080`
-- STRICT mTLS on APISIX Admin workload port `9180`
-- ISTIO_MUTUAL DestinationRules for application services
-- ISTIO_MUTUAL bootstrap-to-APISIX Admin routing
-- Internal VirtualServices for the application Services
-- Connection pools and outlier detection
-
-MongoDB, Redis, and etcd are configured outside sidecar injection.
-
-No live AKS cluster has been used, so sidecar injection, mTLS, NetworkPolicy,
-bootstrap Job lifecycle, and APISIX-to-Service traffic remain runtime-unverified.
-
-The implementation plan currently targets Istio `1.32.x` and AKS Kubernetes
-`1.36` or `1.37`, subject to exact patch versions and Azure region availability.
-Exact patch versions must be verified before installation.
-
-## ACR and AKS Prerequisites
-
-Before deployment:
-
-1. Provision an AKS cluster in an available Azure region.
-2. Verify Istio 1.32 compatibility with the selected AKS patch.
-3. Create or select an ACR instance.
-4. Configure AKS-to-ACR image pull access.
-5. Replace Kustomize image placeholders with concrete ACR repositories and tags.
-6. Create real Kubernetes Secrets outside Git.
-7. Verify the target StorageClass for MongoDB, Redis, and etcd PVCs.
-8. Install Istio with its minimal profile.
-9. Apply namespace, workloads, NetworkPolicies, and Istio resources in stages.
-
-No AKS cluster, ACR, Azure credential, or cloud resource is included or assumed.
-
-## Monitoring Status
-
-SkyWalking, Prometheus, and Grafana directories exist, but this repository
-currently contains only placeholders in those areas:
-
-- `skywalking/`
-- `monitoring/prometheus/`
-- `monitoring/grafana/`
-
-No SkyWalking OAP, tracing agent, Prometheus configuration, Grafana dashboard,
-or runtime monitoring stack has been implemented or validated.
-
-## Repository Structure
-
-```text
-services/
-  user-service/
-  product-service/
-  order-service/
-  notification-service/
-  shared/
-infrastructure/
-kubernetes/
-  base/
-  overlays/
-apisix/
-  routes/
-  plugins/
-istio/
-  gateway/
-  routing/
-  resilience/
-  fault-injection/
-skywalking/
-monitoring/
-  prometheus/
-  grafana/
-scripts/
-tests/
-docs/
-presentation/
-```
-
-## Security and Repository Hygiene
-
-- `.env` and `.env.*` are ignored except `.env.example`.
-- `.venv` and Python caches are ignored.
-- Coverage, build output, logs, database data directories, and generated artifacts are ignored.
-- The checked-in Secret template contains placeholders only.
-- Real JWT and APISIX Admin keys must be created outside Git.
-- Do not commit `.env`, private keys, certificates, passwords, tokens, or Kubernetes Secrets.
-
-## Current Limitations and Remaining Work
-
-- SkyWalking, Prometheus, and Grafana are not implemented.
-- Istio mTLS and NetworkPolicies are manifest-only.
-- AKS deployment and runtime behavior are untested.
-- APISIX Kubernetes routes and bootstrap lifecycle require live-cluster validation.
-- Native Istio sidecar Job behavior must be verified with the selected patch.
-- Canary releases and fault-injection experiments remain for later milestones.
-- Technical report and presentation deliverables may require completion.
-- ACR repositories and immutable release tags must replace placeholders.
-- MongoDB and Redis persistence are represented in Kubernetes manifests but require cluster StorageClass validation.
+This project is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for details.
