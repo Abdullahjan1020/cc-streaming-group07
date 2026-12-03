@@ -2,9 +2,9 @@
 
 A cloud-native microservices platform built for the SE-315 Cloud Computing semester project. The system contains four FastAPI services, Apache APISIX as the API gateway, Kubernetes for orchestration, Istio/Envoy for service-to-service traffic management and mutual TLS configuration, and Apache SkyWalking for distributed tracing.
 
-**Project:** Service Mesh Microservices Platform with APISIX, SkyWalking and Chaos Engineering  
-**Group:** 07  
-**Members:** Abdullah Jan (Leader), Abdullah Khan, Muhammad Rumman Ul Haq  
+**Project:** Service Mesh Microservices Platform with APISIX, SkyWalking and Chaos Engineering
+**Group:** 07
+**Members:** Abdullah Jan (Leader), Muhammad Rumman Ul Haq
 **Repository:** https://github.com/Abdullahjan1020/cc-streaming-group07
 
 ---
@@ -118,12 +118,12 @@ This status reflects work completed and tested in the local Kind/Kubernetes envi
 | Istio DestinationRules / VirtualServices | Applied |
 | Envoy proxy connectivity and TLS configuration | Inspected; active certificates and TLS configuration confirmed |
 | SkyWalking tracing | Deployed; four services registered and cross-service order trace observed |
-| Canary release | Not implemented yet |
-| Controlled chaos / fault-injection experiments | Not implemented yet |
-| Performance benchmark and mesh-overhead comparison | Not completed yet |
+| Canary release | Completed — 90/10 Istio routing validated |
+| Controlled chaos / fault-injection experiments | Completed — three recovery and outage experiments |
+| Performance benchmark and mesh-overhead comparison | Basic sequential and concurrent benchmarks completed; percentiles and mesh comparison remain |
 | Prometheus / Grafana dashboards | Not implemented yet |
 | AKS deployment | Not performed; local Kind is the current development environment |
-| Technical report, presentation, and demo video | Remaining deliverables |
+| Technical report, presentation, and demo video | Validation report drafted; presentation and demo video remain |
 
 **Validation note:** Istio policies, proxy connectivity, certificates, and successful application traffic have been checked. A separate negative test proving that plaintext traffic is rejected by STRICT policies has not yet been completed.
 
@@ -330,6 +330,8 @@ The local deployment has been brought up in the `group07` namespace. All four se
 
 See `skywalking/README.md` and `skywalking/values.yaml` for repository-side deployment notes and configuration.
 
+See the [Project Validation and Experiment Results](technical-report/project-validation-results.md) for canary, chaos engineering, and benchmark evidence.
+
 ## 13. Tests
 
 Install the project and development dependencies in a virtual environment:
@@ -363,22 +365,21 @@ For live Kubernetes integration tests, ensure the target cluster is the intended
 
 ## 15. Remaining Work
 
-The following milestones remain open and are tracked as GitHub Issues:
+The following items remain open:
 
-1. Implement and validate a canary release for Product Service using separate stable/canary workloads and weighted Istio routing.
-2. Implement controlled fault-injection experiments and document recovery behavior with trace evidence.
-3. Add performance/load testing and monitoring evidence, including P50/P95/P99 latency, throughput, and service-mesh overhead.
+1. Add percentile-based load testing (P50/P95/P99), formal throughput measurement, and service-mesh overhead comparison.
+2. Complete Prometheus and Grafana integration and capture monitoring evidence.
+3. Finalize the academic technical report, presentation slides, and 5–8 minute demo video.
+4. Review and confirm the documented canary rollback workflow.
 
-The final academic deliverables also include:
+Completed canary, chaos engineering, and initial benchmark results are documented in
+[Project Validation and Experiment Results](technical-report/project-validation-results.md).
 
-- A technical report of up to 12 pages.
-- A 5–8 minute demo video showing architecture, a live demonstration, and performance results.
-- Presentation slides covering the problem, architecture, technical challenges, results, and future work.
+AKS deployment has not been performed; local Kind remains the validated development environment.
 
 ## 16. Team
 
 - **Abdullah Jan** — Team Leader
-- **Abdullah Khan** — Team Member
 - **Muhammad Rumman Ul Haq** — Team Member
 
 ## License
