@@ -1,6 +1,5 @@
 # Apache SkyWalking Helm chart 5.0.0
-# OAP 11.0.0 is compatible with BanyanDB 0.11.x.
-# Tuned for the single-node local Kind lab cluster.
+# Local Kind cluster configuration.
 
 elasticsearch:
   enabled: false
@@ -11,14 +10,42 @@ banyandb:
     tag: "0.11.0"
   standalone:
     enabled: true
+    podAnnotations:
+      sidecar.istio.io/inject: "false"
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
   cluster:
     enabled: false
+  storage:
+    standalone:
+      enabled: true
+      persistentVolumeClaims:
+        - mountTargets:
+            - measure
+            - stream
+            - metadata
+            - property
+            - trace
+            - schema-property
+          claimName: standalone-data
+          size: 5Gi
+          accessModes:
+            - ReadWriteOnce
+          storageClass: standard
+          volumeMode: Filesystem
 
 oap:
   image:
     tag: "11.0.0"
   storageType: banyandb
   replicas: 1
+  podAnnotations:
+    sidecar.istio.io/inject: "false"
   ports:
     grpc: 11800
     rest: 12800
@@ -32,10 +59,16 @@ oap:
       cpu: "1"
       memory: 1536Mi
 
+oapInit:
+  extraPodLabels:
+    sidecar.istio.io/inject: "false"
+
 ui:
   enabled: true
   replicas: 1
   image:
     tag: "horizon-1.0.0"
+  podAnnotations:
+    sidecar.istio.io/inject: "false"
   service:
     type: ClusterIP

@@ -95,6 +95,13 @@ def make_app(repository=None) -> FastAPI:
         await mongo.close()
 
     app = FastAPI(title="Product Service", lifespan=lifespan)
+    app_version = os.getenv("APP_VERSION", "stable")
+
+    @app.middleware("http")
+    async def add_version_header(request, call_next):
+        response = await call_next(request)
+        response.headers["X-Service-Version"] = app_version
+        return response
     app.state.redis = None
     app.state.repository = repository
 

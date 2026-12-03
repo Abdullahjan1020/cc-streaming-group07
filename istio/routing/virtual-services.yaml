@@ -1,3 +1,4 @@
+
 apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:
@@ -27,6 +28,12 @@ spec:
             host: product-service.group07.svc.cluster.local
             port:
               number: 8002
+          weight: 90
+        - destination:
+            host: product-service-canary.group07.svc.cluster.local
+            port:
+              number: 8002
+          weight: 10
 ---
 apiVersion: networking.istio.io/v1
 kind: VirtualService

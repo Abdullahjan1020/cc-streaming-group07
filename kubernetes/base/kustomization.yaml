@@ -25,3 +25,5 @@ resources:
   - apisix/deployment.yaml
   - apisix/services.yaml
   - apisix/bootstrap-job.yaml
+  - product-service-canary/deployment.yaml
+  - product-service-canary/service.yaml
