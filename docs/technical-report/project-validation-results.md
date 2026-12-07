@@ -454,3 +454,116 @@ Monitoring infrastructure:
 
 Conclusion:
 All six Prometheus scrape targets were healthy. HTTP request counters and response-duration histogram metrics were successfully collected from all five application targets. The monitoring stack is operational.
+
+## Chaos Engineering Experiment 3: Istio Controlled Latency Injection
+Date: 2026-12-07
+Result: PASS
+
+Objective:
+Verify that Istio can inject a controlled delay into selected product-service requests without affecting normal requests or the existing stable/canary traffic split.
+
+Configuration:
+- Target: product-service VirtualService
+- Test header: x-chaos-test: latency
+- Configured artificial delay: 5 seconds
+- Fault injection percentage: 100% of matching requests
+- Stable destination weight: 90%
+- Canary destination weight: 10%
+
+Baseline test:
+- HTTP status: 200
+- Service version: stable
+- Response time: 0.096 seconds
+
+Fault-injection test:
+- HTTP status: 200
+- Service version: canary
+- Response time: 5.016 seconds
+- Observed additional latency: approximately 4.920 seconds
+
+Recovery test:
+After removing the temporary fault-injection rule, three requests carrying the same test header were executed:
+- Request 1: HTTP 200, stable, 0.094 seconds
+- Request 2: HTTP 200, canary, 0.008 seconds
+- Request 3: HTTP 200, stable, 0.004 seconds
+
+Conclusion:
+The experiment demonstrated successful Istio fault injection. Matching requests experienced approximately five seconds of additional latency, while normal requests remained responsive. After removing the fault rule, requests carrying the test header returned to normal response times. The stable/canary routing weights were preserved throughout the experiment.
+
+
+## Chaos Engineering Experiment 4: Controlled HTTP 503 Fault Injection
+
+Date: 2026-12-07
+
+Result: PASS
+
+### Objective
+Verify that Istio can inject controlled HTTP 503 errors for selected requests while allowing normal product-service traffic to continue.
+
+### Configuration
+- Target: product-service VirtualService
+- Fault type: HTTP abort
+- HTTP status: 503
+- Fault percentage: 100%
+- Matching request header: x-chaos-test: abort
+- Normal traffic routing: 90% stable / 10% canary
+
+### Results
+
+| Test | HTTP Status | Response Time |
+|---|---:|---:|
+| Normal request during fault | 200 | 0.098 s |
+| Chaos request with abort header | 503 | 0.005 s |
+| Recovery request 1 | 200 | 0.095 s |
+| Recovery request 2 | 200 | 0.004 s |
+| Recovery request 3 | 200 | 0.005 s |
+
+### Recovery and Validation
+- Removed the temporary HTTP 503 fault rule.
+- All three recovery requests returned HTTP 200.
+- Confirmed the VirtualService returned to its normal 90% stable / 10% canary routing configuration.
+- No temporary fault-injection rule remained active.
+
+### Conclusion
+The experiment successfully demonstrated controlled HTTP 503 fault injection through Istio. Normal requests remained successful while matching chaos requests received HTTP 503. Removing the fault configuration restored successful responses, demonstrating recovery without disrupting the normal traffic-splitting configuration.
+
+## Chaos Engineering Experiment 5: Istio Resilience Policy Validation
+
+Date: 2026-12-07
+
+Result: PASS - Configuration Validation
+
+### Objective
+Inspect and validate the Istio circuit-breaker, connection-pool, outlier-detection, and mutual TLS policies configured for the stable and canary product services.
+
+### Configuration Verified
+
+Both product DestinationRules contain:
+
+| Setting | Configured Value |
+|---|---:|
+| Maximum TCP connections | 20 |
+| Maximum pending HTTP requests | 20 |
+| Maximum requests per connection | 100 |
+| Consecutive 5xx errors before ejection | 5 |
+| Outlier detection interval | 10 seconds |
+| Base ejection duration | 30 seconds |
+| Maximum ejection percentage | 50% |
+| TLS mode | ISTIO_MUTUAL |
+
+### Validation Results
+
+- Stable DestinationRule: product-service-mtls found and inspected.
+- Canary DestinationRule: product-service-canary-mtls found and inspected.
+- Envoy cluster discovery confirmed both product upstream clusters.
+- Envoy cluster configuration showed 20 maximum connections and 20 maximum pending requests for both services.
+- Ten normal requests from user-service to product-service returned HTTP 200.
+- Both product endpoints were healthy during inspection.
+
+### Limitations
+
+The inspection did not demonstrate an actual circuit-breaker overflow or outlier endpoint ejection. The generic overflow counters remained zero, and product-specific overflow/ejection counters were not obtained through the queries used. Therefore, this experiment validates the deployed resilience configuration but does not claim successful activation of circuit breaking or outlier ejection under failure conditions.
+
+### Conclusion
+
+The stable and canary product services have matching Istio resilience policies, including connection-pool limits, outlier-detection settings, and mutual TLS. Normal service communication was successful during validation. Further controlled failure testing would be required to demonstrate actual endpoint ejection or circuit-breaker activation.
