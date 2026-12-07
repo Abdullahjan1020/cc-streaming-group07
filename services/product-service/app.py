@@ -1,11 +1,14 @@
 import json
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
 from bson import ObjectId
+from prometheus_client import Counter, Histogram, CONTENT_TYPE_LATEST, generate_latest
+from fastapi.responses import Response
 from fastapi import FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from pymongo import AsyncMongoClient
@@ -75,6 +78,18 @@ class MongoProductRepository:
         return result.deleted_count == 1
 
 
+
+REQUEST_COUNT = Counter(
+    "http_requests_total",
+    "Total HTTP requests",
+    ["method", "endpoint", "status"],
+)
+REQUEST_LATENCY = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request duration in seconds",
+    ["method", "endpoint"],
+)
+
 def make_app(repository=None) -> FastAPI:
     mongo = None
     redis = None
@@ -95,6 +110,28 @@ def make_app(repository=None) -> FastAPI:
         await mongo.close()
 
     app = FastAPI(title="Product Service", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def collect_http_metrics(request, call_next):
+        if request.url.path == "/metrics":
+            return await call_next(request)
+        start_time = time.perf_counter()
+        response = await call_next(request)
+        route = request.scope.get("route")
+        endpoint = getattr(route, "path", "unmatched")
+        REQUEST_COUNT.labels(
+            request.method, endpoint, str(response.status_code)
+        ).inc()
+        REQUEST_LATENCY.labels(request.method, endpoint).observe(
+            time.perf_counter() - start_time
+        )
+        return response
+
+    @app.get("/metrics", include_in_schema=False)
+    async def prometheus_metrics():
+        return Response(
+            generate_latest(), media_type=CONTENT_TYPE_LATEST
+        )
     app_version = os.getenv("APP_VERSION", "stable")
 
     @app.middleware("http")

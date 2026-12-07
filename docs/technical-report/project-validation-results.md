@@ -193,3 +193,264 @@ The local project validation demonstrated:
 
 Further work is required for percentile-based load testing, formal throughput
 measurement, Prometheus/Grafana integration, and service-mesh overhead comparison.
+
+## Chaos Engineering Experiment 1: Kubernetes Pod Self-Healing
+
+**Date:** 2026-12-06
+
+**Objective:** Verify that Kubernetes automatically replaces a failed notification-service pod.
+
+**Fault injected:** Manually deleted the running notification-service pod.
+
+**Before failure:**
+- Deployment availability: 1/1
+- Pod: notification-service-9c47b9488-2t5nh
+- Pod IP: 10.244.0.12
+- Service endpoint: 10.244.0.12:8004
+
+**Recovery observations:**
+- Kubernetes automatically created a replacement pod.
+- Replacement pod: notification-service-9c47b9488-dcmpg
+- Replacement pod IP: 10.244.0.20
+- Replacement reached 2/2 Running.
+- Deployment returned to 1/1 available.
+- Service endpoint updated to 10.244.0.20:8004.
+- Replacement was observed running 21 seconds after deletion.
+
+**Result:** PASS
+
+**Conclusion:** Kubernetes successfully restored the desired replica count and updated the service endpoint without manual intervention.
+
+## Chaos Engineering Experiment 2: Service Shutdown and Recovery
+
+**Date:** 2026-12-06
+
+**Objective:** Verify service recovery after deliberately scaling notification-service to zero replicas.
+
+**Fault injected:**
+- Scaled notification-service from 1 replica to 0.
+- Confirmed the existing pod entered Terminating.
+- Confirmed the service had no endpoints.
+
+**Recovery procedure:**
+- Scaled notification-service back to 1 replica.
+- Kubernetes successfully completed the deployment rollout.
+
+**Recovery evidence:**
+- Replacement pod: notification-service-9c47b9488-xfbsp
+- Pod readiness: 2/2 Running
+- Pod restarts: 0
+- Deployment availability: 1/1
+- Restored service endpoint: 10.244.0.21:8004
+
+**Result:** PASS
+
+**Conclusion:** The notification service successfully recovered after a deliberate shutdown. Kubernetes recreated the pod and restored the service endpoint without manual pod creation.
+
+## Performance Benchmark 1: Product Service
+
+**Date:** 2026-12-07
+
+**Test endpoint:** GET /health
+**Test method:** Python concurrent HTTP requests through Kubernetes port-forward
+**Total requests:** 500
+**Concurrent workers:** 20
+
+| Metric | Result |
+|---|---:|
+| Successful requests | 500 |
+| Failed requests | 0 |
+| HTTP status | 200 |
+| Test duration | 4.096 seconds |
+| Throughput | 122.06 requests/sec |
+| Average latency | 162.22 ms |
+| Median latency | 188.21 ms |
+| P95 latency | 200.41 ms |
+| Error rate | 0.00% |
+
+**Conclusion:** Product Service successfully handled all 500 benchmark health-check requests with no HTTP errors under the tested concurrency.
+
+**Note:** Measurements were collected from the local client through Kubernetes port-forward and represent health-endpoint performance, not full application workload performance.
+
+## Performance Benchmark 2: Product Canary Service
+
+**Date:** 2026-12-07
+
+**Test endpoint:** GET /health
+**Test method:** Python concurrent HTTP requests through Kubernetes port-forward
+**Total requests:** 500
+**Concurrent workers:** 20
+
+| Metric | Result |
+|---|---:|
+| Successful requests | 496 |
+| Failed requests | 4 |
+| Throughput | 93.87 requests/sec |
+| Average latency | 209.91 ms |
+| Median latency | 201.11 ms |
+| P95 latency | 290.96 ms |
+| Error rate | 0.80% |
+
+## Stable vs Canary Performance Comparison
+
+| Metric | Stable | Canary |
+|---|---:|---:|
+| Total requests | 500 | 500 |
+| Successful requests | 500 | 496 |
+| Failed requests | 0 | 4 |
+| Throughput (req/sec) | 122.06 | 93.87 |
+| Average latency (ms) | 162.22 | 209.91 |
+| Median latency (ms) | 188.21 | 201.11 |
+| P95 latency (ms) | 200.41 | 290.96 |
+| Error rate | 0.00% | 0.80% |
+
+**Initial observation:** Stable showed higher throughput and lower latency in this test. Canary returned four HTTP errors. Further repeated testing and error investigation are required before drawing a definitive performance conclusion.
+
+**Limitations:** These tests used the health endpoint and local Kubernetes port-forward. They do not represent full application workload performance.
+
+## Performance Benchmark 3: Product Canary Retest
+
+Date: 2026-12-07
+
+Purpose: Repeat the canary benchmark to investigate the four failures observed during the initial test.
+
+Test configuration:
+- Endpoint: GET /health
+- Total requests: 500
+- Concurrent workers: 20
+- Access method: Kubernetes port-forward
+- Result: PASS
+
+Results:
+- Successful requests: 500
+- Failed requests: 0
+- HTTP status: 200 (500 responses)
+- Duration: 4.408 seconds
+- Throughput: 113.44 requests/second
+- Average latency: 173.91 ms
+- P95 latency: 202.38 ms
+- Error rate: 0%
+
+Observation:
+The retest reproduced no failures. The four HTTP errors from the initial canary benchmark were transient and could not be reproduced. Stable and canary performance was relatively close, with stable showing higher throughput and slightly lower latency in the measured runs.
+
+Limitation:
+Measurements were collected using the health endpoint through a local Kubernetes port-forward. Results may vary between runs and do not represent a complete production workload.
+
+## Performance Benchmark 4: Service Endpoint on Port 18003
+
+Date: 2026-12-07
+
+Test configuration:
+- Endpoint: GET /health
+- Total requests: 500
+- Concurrent workers: 20
+- Warm-up requests: 10
+- Access method: Kubernetes port-forward
+- Response version header: canary
+- Result: PASS
+
+Results:
+- Successful requests: 500
+- Failed requests: 0
+- HTTP status: 200 (500 responses)
+- Duration: 4.342 seconds
+- Throughput: 115.15 requests/second
+- Average latency: 171.23 ms
+- Median latency: 193.40 ms
+- P95 latency: 199.31 ms
+- Error rate: 0%
+
+Observation:
+The endpoint completed all 500 requests successfully with no errors. The response included X-Service-Version: canary, so the result is recorded as the version actually served rather than assumed to be stable.
+
+Limitation:
+This benchmark measures the health endpoint through a local Kubernetes port-forward, not a complete application workload.
+
+## Performance Benchmark 5: Notification Service
+
+Date: 2026-12-07
+
+Test configuration:
+- Endpoint: GET /health
+- Total requests: 500
+- Concurrent workers: 20
+- Warm-up requests: 10
+- Access method: Kubernetes port-forward
+- Result: PARTIAL PASS
+
+Results:
+- Successful requests: 496
+- Failed requests: 4
+- HTTP 200 responses: 496
+- HTTP 500 responses: 4
+- Duration: 4.940 seconds
+- Throughput: 101.21 requests/second
+- Average latency: 196.73 ms
+- Median latency: 185.83 ms
+- P95 latency: 313.00 ms
+- Error rate: 0.80%
+
+Observation:
+The notification service handled most requests successfully, but four requests returned HTTP 500. These server-side errors require further investigation.
+
+Limitation:
+This benchmark measures the health endpoint through a local Kubernetes port-forward, not a complete application workload.
+
+## Performance Benchmark 6: Notification Service Retest
+
+Date: 2026-12-07
+
+Purpose: Repeat the notification service benchmark after four HTTP 500 errors were observed in the initial run.
+
+Test configuration:
+- Endpoint: GET /health
+- Total requests: 500
+- Concurrent workers: 20
+- Warm-up requests: 10
+- Access method: Kubernetes port-forward
+- Result: PASS
+
+Results:
+- Successful requests: 500
+- Failed requests: 0
+- HTTP status: 200 (500 responses)
+- Duration: 3.819 seconds
+- Throughput: 130.92 requests/second
+- Average latency: 150.38 ms
+- Median latency: 186.17 ms
+- P95 latency: 195.62 ms
+- Error rate: 0%
+
+Comparison:
+The initial run recorded four HTTP 500 errors (0.80% error rate). The retest completed all requests successfully. The original errors were not reproduced, and their exact cause remains unconfirmed.
+
+Limitation:
+This benchmark measures the health endpoint through a local Kubernetes port-forward, not a complete application workload.
+
+## Prometheus and Grafana Observability Validation
+Date: 2026-12-07
+Result: PASS
+
+Prometheus target health:
+- Total scrape targets: 6
+- Healthy targets: 6
+- Unhealthy targets: 0
+
+Application metrics:
+- User service: 14 HTTP requests observed
+- Order service: 14 HTTP requests observed
+- Product stable: 14 HTTP requests observed
+- Product canary: 13 HTTP requests observed
+- Notification service: 12 HTTP requests observed
+- HTTP request metric series: 5
+- HTTP request duration histogram bucket series: 75
+
+Monitoring infrastructure:
+- Prometheus: Running
+- Grafana: Running
+- Grafana Prometheus datasource: Configured
+- Group 07 monitoring dashboard: Created
+
+Conclusion:
+All six Prometheus scrape targets were healthy. HTTP request counters and response-duration histogram metrics were successfully collected from all five application targets. The monitoring stack is operational.
