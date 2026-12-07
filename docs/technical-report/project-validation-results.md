@@ -650,3 +650,64 @@ These results do not establish that Istio improves performance. The small differ
 ### Conclusion
 
 The experiment successfully completed a controlled comparison of the Product Service with and without its destination Istio sidecar. Both configurations achieved 100% successful requests in the recorded runs, with broadly comparable throughput and latency. The measurements do not demonstrate a significant performance advantage for either configuration. More repetitions and resource measurements would be needed for a stronger performance conclusion.
+
+## Performance Benchmark 8: Kubernetes CPU and Memory Resource Monitoring
+
+**Date:** 2026-12-07
+**Result:** PASS - Metrics Server Operational
+
+### Objective
+Enable Kubernetes resource monitoring and collect CPU and memory usage measurements for the project workloads.
+
+### Metrics Server Installation
+- Installed Kubernetes Metrics Server v0.9.1.
+- Configured kubelet address preference to InternalIP and Hostname.
+- Enabled kubelet insecure TLS verification for the local Kind testing environment.
+- Kubernetes Metrics API reported Available=True.
+- `kubectl top nodes` and `kubectl top pods` returned resource measurements successfully.
+
+### Kind Node Resource Snapshot
+
+| Resource | Usage | Utilization |
+|---|---:|---:|
+| CPU | 494m | 3% |
+| Memory | 4056 MiB | 52% |
+
+### Application Container Resource Snapshot
+
+| Service | CPU | Memory |
+|---|---:|---:|
+| User Service | 14m | 60 MiB |
+| Product Service (Stable) | 14m | 60 MiB |
+| Product Service (Canary) | 14m | 58 MiB |
+| Order Service | 15m | 71 MiB |
+| Notification Service | 15m | 61 MiB |
+
+### Infrastructure Resource Snapshot
+
+| Component | CPU | Memory |
+|---|---:|---:|
+| APISIX | 10m | 379 MiB |
+| MongoDB | 67m | 107 MiB |
+| Redis | 4m | 7 MiB |
+| Prometheus | 1m | 31 MiB |
+| Grafana | 9m | 77 MiB |
+| SkyWalking OAP | 28m | 714 MiB |
+| SkyWalking BanyanDB | 5m | 466 MiB |
+| SkyWalking UI | 1m | 97 MiB |
+
+### Analysis
+- The Kind node was using 3% CPU and 52% memory at the time of measurement.
+- The five application containers each used between 14m and 15m CPU.
+- Application container memory usage ranged from 58 MiB to 71 MiB.
+- SkyWalking OAP was the largest listed infrastructure memory consumer at 714 MiB.
+- Istio sidecar resource consumption was also visible through container-level measurements.
+
+### Limitations
+- These readings represent a single point-in-time snapshot, not long-term averages or peak utilization.
+- The measurements were collected in a single-node Kind development environment.
+- Metrics Server uses insecure kubelet TLS verification in this local testing setup; this configuration is not recommended for production.
+- Resource usage may vary with workload, traffic, and background activity.
+
+### Conclusion
+Kubernetes Metrics Server was successfully deployed and the Metrics API became available. Node-level and container-level CPU and memory measurements were collected successfully, extending the project's observability capabilities beyond Prometheus application metrics.
