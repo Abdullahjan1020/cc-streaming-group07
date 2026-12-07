@@ -569,3 +569,84 @@ The inspection did not demonstrate an actual circuit-breaker overflow or outlier
 ### Conclusion
 
 The stable and canary product services have matching Istio resilience policies, including connection-pool limits, outlier-detection settings, and mutual TLS. Normal service communication was successful during validation. Further controlled failure testing would be required to demonstrate actual endpoint ejection or circuit-breaker activation.
+
+
+## Performance Benchmark 7: Istio Sidecar vs Non-Mesh Comparison
+
+Date: 2026-12-07
+
+Result: PASS - Comparative Benchmark Completed
+
+### Objective
+
+Compare Product Service request performance with its Istio sidecar enabled and disabled, using an identical benchmark client and workload.
+
+### Methodology
+
+- Target application: Product Service (`group07/product-service:latest`)
+- Benchmark endpoint: `/metrics`
+- Namespace: `group07`
+- Benchmark client: existing `user-service` application container
+- Requests per run: 500
+- Concurrent workers: 20
+- Warm-up requests: 20 per run
+- Timeout: 15 seconds per request
+- Number of runs: 2 per configuration
+- Destination resource requests: 50m CPU and 128Mi memory
+- Destination resource limits: 250m CPU and 256Mi memory
+- Both configurations used the same application image, Kubernetes Service, endpoint, and benchmark script.
+- Only the temporary benchmark deployment's Istio sidecar injection setting was changed.
+- The existing production Product Service, canary deployment, and traffic-routing configuration were not modified.
+
+The benchmark client remained the existing mesh-enabled user-service pod in both configurations. Therefore, this experiment compares the destination Product Service with and without its Istio sidecar; it is not a comparison of two completely mesh-free and mesh-enabled environments.
+
+### Raw Results
+
+| Metric | Mesh Run 1 | Mesh Run 2 | Non-Mesh Run 1 | Non-Mesh Run 2 |
+|---|---:|---:|---:|---:|
+| Requests | 500 | 500 | 500 | 500 |
+| Successful | 500 | 500 | 500 | 500 |
+| Failed | 0 | 0 | 0 | 0 |
+| Total time | 4.468 s | 4.393 s | 4.608 s | 4.401 s |
+| Throughput | 111.91 req/s | 113.81 req/s | 108.51 req/s | 113.60 req/s |
+| Average latency | 175.63 ms | 172.68 ms | 181.62 ms | 173.38 ms |
+| Median latency | 194.43 ms | 192.39 ms | 193.09 ms | 191.89 ms |
+| P95 latency | 201.38 ms | 201.67 ms | 245.70 ms | 202.75 ms |
+
+### Average Results
+
+The following values are arithmetic means of the two runs for each configuration.
+
+| Metric | Mesh Enabled | Mesh Disabled |
+|---|---:|---:|
+| Total requests | 1,000 | 1,000 |
+| Successful requests | 1,000 | 1,000 |
+| Failed requests | 0 | 0 |
+| Average throughput | 112.86 req/s | 111.06 req/s |
+| Average latency | 174.16 ms | 177.50 ms |
+| Average of run medians | 193.41 ms | 192.49 ms |
+| Average of run P95 values | 201.53 ms | 224.23 ms |
+
+### Analysis
+
+- Both configurations completed 1,000 requests with no failed requests.
+- The mesh-enabled configuration recorded approximately 1.63% higher average throughput across the two runs.
+- Its average latency was approximately 1.88% lower.
+- The average of run-level median latencies was nearly identical.
+- The non-mesh P95 average was higher, influenced by its first run's P95 latency of 245.70 ms. The second non-mesh run recorded 202.75 ms, close to the mesh measurements.
+
+These results do not establish that Istio improves performance. The small differences may reflect normal benchmark variation, workload conditions, or run-to-run variability.
+
+### Limitations
+
+- Only two runs were performed per configuration.
+- The configurations were tested sequentially rather than in randomized or alternating order.
+- The benchmark client retained its Istio sidecar in both configurations.
+- The `/metrics` endpoint was used, so the results represent this particular HTTP workload rather than full application transactions.
+- CPU and memory consumption were not measured during the individual benchmark runs.
+- The reported average P95 is the arithmetic mean of two run-level P95 values, not a percentile calculated from all 1,000 individual request measurements.
+- The experiment was performed in a single-node Kind cluster, so results may differ in a production multi-node environment.
+
+### Conclusion
+
+The experiment successfully completed a controlled comparison of the Product Service with and without its destination Istio sidecar. Both configurations achieved 100% successful requests in the recorded runs, with broadly comparable throughput and latency. The measurements do not demonstrate a significant performance advantage for either configuration. More repetitions and resource measurements would be needed for a stronger performance conclusion.
