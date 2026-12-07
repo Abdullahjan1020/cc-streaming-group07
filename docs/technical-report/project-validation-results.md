@@ -48,12 +48,12 @@ the version handling a request.
 The routing test demonstrates the configured 90/10 split in that sample.
 It does not guarantee an exact ratio for every request sample.
 
-## 3. Chaos Engineering Experiments
+## 3. Preliminary Chaos Engineering Experiments (Earlier Validation)
 
 All experiments were performed in a controlled local environment.
 The original replica counts were restored after testing.
 
-### Experiment 1: Stable pod failure
+### Preliminary Experiment 1: Stable pod failure
 
 Procedure:
 1. Increased the stable Product Service Deployment to two replicas.
@@ -68,7 +68,7 @@ Results:
 
 Conclusion: Kubernetes self-healing successfully restored the stable workload.
 
-### Experiment 2: Canary pod failure
+### Preliminary Experiment 2: Canary pod failure
 
 Procedure:
 1. Increased the canary Deployment to two replicas.
@@ -84,7 +84,7 @@ Results:
 
 Conclusion: Kubernetes self-healing successfully restored the canary workload.
 
-### Experiment 3: Complete canary outage
+### Preliminary Experiment 3: Complete canary outage
 
 Procedure:
 1. Scaled the canary Deployment to zero replicas.
@@ -143,18 +143,17 @@ A concurrent curl test used 10 workers, each sending 50 requests.
 The concurrent test showed higher average response time than the sequential test,
 as expected under concurrent request load.
 
-These measurements are basic curl benchmark results. They are not a full-scale
-load test or a formal throughput measurement.
+These initial measurements are basic curl benchmark results, not a full-scale
+application workload test. Subsequent benchmark runs recorded throughput and P95 latency.
 
 ### Benchmark limitations
 
-The following measurements and integrations remain outstanding:
+Subsequent validation established the following:
 
-- P50, P95, and P99 latency percentiles.
-- Formal requests-per-second throughput.
-- A service-mesh versus non-mesh performance comparison.
-- Prometheus metrics collection and Grafana dashboards.
-- Kubernetes CPU and memory usage measurements.
+- Later benchmark runs recorded median and P95 latency.
+- Later benchmark runs recorded requests-per-second throughput.
+- A dedicated service-mesh versus non-mesh comparison remains outstanding.
+- CPU and memory measurements remain outstanding because the Metrics API was unavailable.
 
 The Kubernetes Metrics API was unavailable during the benchmark, so resource
 utilization was not reported.
@@ -166,9 +165,7 @@ SkyWalking was deployed and its UI was verified.
 The canary service was visible in SkyWalking, including its health endpoint and
 observed service metrics.
 
-The project has not yet completed Prometheus and Grafana integration.
-SkyWalking evidence should not be interpreted as evidence that Prometheus and
-Grafana are deployed.
+Prometheus and Grafana were subsequently deployed and validated. All six configured Prometheus scrape targets were UP. The Grafana dashboard includes target health, request rate, P95 latency, HTTP 5xx rate, and stable-versus-canary traffic.
 
 ## 6. Final State
 
@@ -190,11 +187,16 @@ The local project validation demonstrated:
 4. Observable behavior during complete canary unavailability.
 5. Successful sequential and concurrent HTTP benchmark tests.
 6. SkyWalking visibility for the canary service.
+7. Prometheus and Grafana validation with six healthy scrape targets.
+8. Additional stable, canary, and notification benchmark runs with throughput and P95 results.
+9. Controlled Istio latency injection and HTTP 503 fault-injection tests, followed by successful recovery.
+10. Istio resilience-policy configuration validation for stable and canary destinations.
 
-Further work is required for percentile-based load testing, formal throughput
-measurement, Prometheus/Grafana integration, and service-mesh overhead comparison.
+Remaining work includes a dedicated mesh-overhead comparison, full application-workload
+benchmarking, and CPU/memory measurements when the Metrics API is available.
+The academic presentation and demo video also remain to be completed.
 
-## Chaos Engineering Experiment 1: Kubernetes Pod Self-Healing
+## Final Chaos Engineering Experiment 1: Kubernetes Pod Self-Healing
 
 **Date:** 2026-12-06
 
@@ -221,7 +223,7 @@ measurement, Prometheus/Grafana integration, and service-mesh overhead compariso
 
 **Conclusion:** Kubernetes successfully restored the desired replica count and updated the service endpoint without manual intervention.
 
-## Chaos Engineering Experiment 2: Service Shutdown and Recovery
+## Final Chaos Engineering Experiment 2: Service Shutdown and Recovery
 
 **Date:** 2026-12-06
 
@@ -455,7 +457,7 @@ Monitoring infrastructure:
 Conclusion:
 All six Prometheus scrape targets were healthy. HTTP request counters and response-duration histogram metrics were successfully collected from all five application targets. The monitoring stack is operational.
 
-## Chaos Engineering Experiment 3: Istio Controlled Latency Injection
+## Final Chaos Engineering Experiment 3: Istio Controlled Latency Injection
 Date: 2026-12-07
 Result: PASS
 
@@ -491,7 +493,7 @@ Conclusion:
 The experiment demonstrated successful Istio fault injection. Matching requests experienced approximately five seconds of additional latency, while normal requests remained responsive. After removing the fault rule, requests carrying the test header returned to normal response times. The stable/canary routing weights were preserved throughout the experiment.
 
 
-## Chaos Engineering Experiment 4: Controlled HTTP 503 Fault Injection
+## Final Chaos Engineering Experiment 4: Controlled HTTP 503 Fault Injection
 
 Date: 2026-12-07
 
@@ -527,7 +529,7 @@ Verify that Istio can inject controlled HTTP 503 errors for selected requests wh
 ### Conclusion
 The experiment successfully demonstrated controlled HTTP 503 fault injection through Istio. Normal requests remained successful while matching chaos requests received HTTP 503. Removing the fault configuration restored successful responses, demonstrating recovery without disrupting the normal traffic-splitting configuration.
 
-## Chaos Engineering Experiment 5: Istio Resilience Policy Validation
+## Final Chaos Engineering Experiment 5: Istio Resilience Policy Validation
 
 Date: 2026-12-07
 

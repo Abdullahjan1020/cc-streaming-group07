@@ -15,7 +15,7 @@ The goal is to demonstrate how a distributed application can be built, deployed,
 
 A client sends requests through APISIX. The gateway forwards each request to the appropriate microservice. The services communicate with one another where needed, store application data in MongoDB, and use Redis for caching/session-related data. Kubernetes runs the workloads, Istio/Envoy manages service-to-service communication, and SkyWalking collects distributed traces.
 
-The project also includes resilience policies such as rate limiting and circuit breaking. Canary releases, controlled fault-injection experiments, and performance comparisons are the next implementation milestones.
+The project also includes resilience policies such as rate limiting and circuit breaking. Canary releases, controlled fault-injection experiments, performance benchmarks, and observability have been implemented and validated in the local environment.
 
 ### Project objectives
 
@@ -76,8 +76,8 @@ The project also includes resilience policies such as rate limiting and circuit 
 | Distributed tracing | Apache SkyWalking 11 / Horizon UI |
 | Trace storage | Apache BanyanDB |
 | Testing | Pytest, HTTPX |
-| Planned monitoring / metrics | Prometheus, Grafana |
-| Planned load testing | k6 or Locust |
+| Monitoring / metrics | Prometheus, Grafana |
+| Performance testing | Python concurrent HTTP benchmark scripts |
 
 MongoDB is the project's primary database. PostgreSQL and Motor are not used.
 
@@ -119,11 +119,11 @@ This status reflects work completed and tested in the local Kind/Kubernetes envi
 | Envoy proxy connectivity and TLS configuration | Inspected; active certificates and TLS configuration confirmed |
 | SkyWalking tracing | Deployed; four services registered and cross-service order trace observed |
 | Canary release | Completed — 90/10 Istio routing validated |
-| Controlled chaos / fault-injection experiments | Completed — three recovery and outage experiments |
-| Performance benchmark and mesh-overhead comparison | Basic sequential and concurrent benchmarks completed; percentiles and mesh comparison remain |
-| Prometheus / Grafana dashboards | Not implemented yet |
+| Controlled chaos / fault-injection experiments | Completed — five final experiments, plus three preliminary experiments |
+| Performance benchmarks | Health-endpoint benchmarks completed with throughput and P95 latency; dedicated mesh-overhead comparison remains |
+| Prometheus / Grafana dashboards | Deployed and validated — six Prometheus targets UP; Grafana dashboard created |
 | AKS deployment | Not performed; local Kind is the current development environment |
-| Technical report, presentation, and demo video | Validation report drafted; presentation and demo video remain |
+| Technical report, presentation, and demo video | Validation report updated; presentation and demo video remain |
 
 **Validation note:** Istio policies, proxy connectivity, certificates, and successful application traffic have been checked. A separate negative test proving that plaintext traffic is rejected by STRICT policies has not yet been completed.
 
@@ -137,13 +137,13 @@ This status reflects work completed and tested in the local Kind/Kubernetes envi
 │   ├── routing/             # DestinationRules and VirtualServices
 │   ├── resilience/          # PeerAuthentication and resilience policies
 │   ├── gateway/              # Gateway-related configuration
-│   └── fault-injection/      # Planned fault-injection manifests
+│   └── fault-injection/      # Fault-injection configuration area
 ├── kubernetes/
 │   ├── base/                # Namespace, services, deployments, data stores, APISIX
 │   └── overlays/             # Environment-specific overlays
 ├── monitoring/
-│   ├── prometheus/           # Planned Prometheus configuration
-│   └── grafana/              # Planned Grafana dashboards
+│   ├── prometheus/           # Prometheus scrape configuration
+│   └── grafana/              # Grafana configuration and dashboard provisioning
 ├── services/
 │   ├── user-service/
 │   ├── product-service/
@@ -261,6 +261,36 @@ kubectl get pods -n group07 -o wide
 kubectl get services -n group07
 ```
 
+### Deploy Prometheus and Grafana
+
+Prometheus and Grafana are maintained in `monitoring/` and deployed separately from the Kubernetes base Kustomize bundle.
+
+Apply their manifests:
+
+```bash
+kubectl apply -f monitoring/prometheus/prometheus.yaml
+kubectl apply -f monitoring/grafana/grafana.yaml
+```
+
+Verify the monitoring workloads:
+
+```bash
+kubectl get pods -n group07
+kubectl get services -n group07
+```
+
+Access the web interfaces using separate WSL terminals:
+
+```bash
+kubectl port-forward -n group07 service/prometheus 19090:9090
+```
+
+```bash
+kubectl port-forward -n group07 service/grafana 13000:3000
+```
+
+Open Prometheus at `http://localhost:19090` and Grafana at `http://localhost:13000`.
+
 The application images must be available to the Kind node before starting workloads. Build images from the service directories and load them into the Kind cluster when required:
 
 ```bash
@@ -367,10 +397,10 @@ For live Kubernetes integration tests, ensure the target cluster is the intended
 
 The following items remain open:
 
-1. Add percentile-based load testing (P50/P95/P99), formal throughput measurement, and service-mesh overhead comparison.
-2. Complete Prometheus and Grafana integration and capture monitoring evidence.
-3. Finalize the academic technical report, presentation slides, and 5–8 minute demo video.
-4. Review and confirm the documented canary rollback workflow.
+1. Perform a dedicated service-mesh versus non-mesh performance comparison.
+2. Perform full application-workload benchmarking beyond health endpoints.
+3. Capture CPU and memory measurements when the Kubernetes Metrics API is available.
+4. Complete the academic presentation slides and 5–8 minute demo video.
 
 Completed canary, chaos engineering, and initial benchmark results are documented in
 [Project Validation and Experiment Results](technical-report/project-validation-results.md).
