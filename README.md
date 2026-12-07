@@ -4,7 +4,7 @@ A cloud-native microservices platform built for the SE-315 Cloud Computing semes
 
 **Project:** Service Mesh Microservices Platform with APISIX, SkyWalking and Chaos Engineering
 **Group:** 07
-**Members:** Abdullah Jan (Leader), Muhammad Rumman Ul Haq
+**Members:** Abdullah Jan (Team Leader), Muhammad Rumman Ul Haq (Team Member)
 **Repository:** https://github.com/Abdullahjan1020/cc-streaming-group07
 
 ---
@@ -48,7 +48,7 @@ The project also includes resilience policies such as rate limiting and circuit 
              |             +-------------+
              |                           |
              |                           v
-             |                   Notification Service
+             |                  Notification Service
              |                           |
              +-------------+-------------+
                            |
@@ -57,9 +57,12 @@ The project also includes resilience policies such as rate limiting and circuit 
        Kubernetes runs the application workloads.
        Istio / Envoy manages service-to-service traffic.
        Apache SkyWalking collects distributed traces.
+       Prometheus and Grafana provide metrics monitoring.
 ```
 
 **Request example:** An order request reaches APISIX and is routed to Order Service. Order Service checks product availability through Product Service, creates the order, and triggers Notification Service to record an order-created notification. The cross-service request can be inspected through SkyWalking traces.
+
+See the detailed [System Architecture](docs/architecture/architecture.md).
 
 ## 3. Technology Stack
 
@@ -110,8 +113,8 @@ This status reflects work completed and tested in the local Kind/Kubernetes envi
 | Docker images for the four services | Built for local use |
 | APISIX gateway and Kubernetes routes | Deployed and tested |
 | Service-to-service order workflow | Tested successfully |
-| Orders rate limiting | Configured and tested (60 requests / 60 seconds per source IP; excess requests return 429) |
-| APISIX circuit breaker | Configured and failure/recovery behavior tested |
+| Orders rate limiting | Configured and tested |
+| APISIX circuit breaker | Configured; failure and recovery behavior tested |
 | Kubernetes Kind cluster | Running locally |
 | Istio / Envoy sidecar injection | Enabled for APISIX and the four application services |
 | Istio PeerAuthentication | Applied; application services use STRICT and APISIX has port-specific policies |
@@ -120,12 +123,17 @@ This status reflects work completed and tested in the local Kind/Kubernetes envi
 | SkyWalking tracing | Deployed; four services registered and cross-service order trace observed |
 | Canary release | Completed — 90/10 Istio routing validated |
 | Controlled chaos / fault-injection experiments | Completed — five final experiments, plus three preliminary experiments |
-| Performance benchmarks | Health-endpoint benchmarks completed with throughput and P95 latency; dedicated mesh-overhead comparison remains |
-| Prometheus / Grafana dashboards | Deployed and validated — six Prometheus targets UP; Grafana dashboard created |
+| Performance benchmarks | Completed, including dedicated mesh comparison |
+| Prometheus / Grafana | Deployed and validated — six Prometheus targets UP |
+| Application unit tests | Four service tests passed |
+| MongoDB health probes | Updated to five-second timeouts; restart count zero after rollout verification |
+| Technical report | Updated with validation, experiments, benchmarks, and resource measurements |
+| Architecture documentation | Completed |
+| Demo script | Completed |
+| Presentation outline | Completed |
 | AKS deployment | Not performed; local Kind is the current development environment |
-| Technical report, presentation, and demo video | Validation report updated; presentation and demo video remain |
 
-**Validation note:** Istio policies, proxy connectivity, certificates, and successful application traffic have been checked. A separate negative test proving that plaintext traffic is rejected by STRICT policies has not yet been completed.
+**Validation note:** Istio policies, proxy connectivity, certificates, and successful application traffic have been checked. A separate negative test proving that plaintext traffic is rejected by STRICT policies has not yet been completed. Actual circuit-breaker overflow and endpoint ejection were not demonstrated in the final validation.
 
 ## 6. Repository Layout
 
@@ -136,29 +144,38 @@ This status reflects work completed and tested in the local Kind/Kubernetes envi
 ├── istio/
 │   ├── routing/             # DestinationRules and VirtualServices
 │   ├── resilience/          # PeerAuthentication and resilience policies
-│   ├── gateway/              # Gateway-related configuration
-│   └── fault-injection/      # Fault-injection configuration area
+│   ├── gateway/             # Gateway-related configuration
+│   └── fault-injection/     # Fault-injection configuration area
 ├── kubernetes/
 │   ├── base/                # Namespace, services, deployments, data stores, APISIX
 │   └── overlays/             # Environment-specific overlays
 ├── monitoring/
-│   ├── prometheus/           # Prometheus scrape configuration
-│   └── grafana/              # Grafana configuration and dashboard provisioning
+│   ├── prometheus/          # Prometheus scrape configuration
+│   └── grafana/             # Grafana configuration and dashboard provisioning
 ├── services/
 │   ├── user-service/
 │   ├── product-service/
 │   ├── order-service/
 │   ├── notification-service/
 │   └── shared/
-├── skywalking/               # SkyWalking deployment notes and values
+├── skywalking/              # SkyWalking deployment notes and values
 ├── tests/
 │   ├── unit/
 │   ├── integration/
 │   ├── e2e/
 │   └── load/
-├── scripts/                  # Helper and validation scripts
-├── docs/                     # Architecture, deployment, report and demo material
+├── scripts/                 # Helper and validation scripts
+├── docs/
+│   ├── architecture/
+│   │   └── architecture.md
+│   ├── deployment/
+│   │   └── aks-istio.md
+│   ├── demo/
+│   │   └── demo-script.md
+│   └── technical-report/
+│       └── project-validation-results.md
 ├── presentation/
+│   └── presentation-outline.md
 ├── docker-compose.yml
 ├── pyproject.toml
 └── README.md
@@ -193,11 +210,13 @@ The current development/test setup uses a local Kind cluster named `group07`, wi
 2. Create a local environment file from the template:
 
    **Linux / macOS / WSL**
+
    ```bash
    cp .env.example .env
    ```
 
    **PowerShell**
+
    ```powershell
    Copy-Item .env.example .env
    ```
@@ -360,11 +379,37 @@ The local deployment has been brought up in the `group07` namespace. All four se
 
 See `skywalking/README.md` and `skywalking/values.yaml` for repository-side deployment notes and configuration.
 
-See the [Project Validation and Experiment Results](technical-report/project-validation-results.md) for canary, chaos engineering, and benchmark evidence.
+## 13. Monitoring and Performance Results
 
-## 13. Tests
+Each of the four application services exposes Prometheus metrics:
 
-Install the project and development dependencies in a virtual environment:
+- `http_requests_total`
+- `http_request_duration_seconds`
+
+Prometheus scrapes the four application services and itself. The final recorded validation showed six of six scrape targets healthy.
+
+### Mesh comparison
+
+The recorded local benchmark compared a destination workload with an Istio sidecar against one without a destination sidecar. The client remained mesh-enabled in both conditions.
+
+| Measurement | Mesh enabled | Destination sidecar disabled |
+|---|---:|---:|
+| Requests | 1,000 | 1,000 |
+| Successful | 1,000 | 1,000 |
+| Failed | 0 | 0 |
+| Throughput | 112.86 req/s | 111.06 req/s |
+| Average latency | 174.16 ms | 177.50 ms |
+| Average run P95 | 201.53 ms | 224.23 ms |
+
+These results come from two runs per condition in a single-node local Kind environment. They are not production performance guarantees.
+
+Additional service benchmarks, resource measurements, and experiment evidence are documented in the [Project Validation and Experiment Results](docs/technical-report/project-validation-results.md).
+
+## 14. Tests
+
+The project includes unit, integration, end-to-end, and load-testing directories.
+
+Install the project and development dependencies in a compatible Python 3.12 environment:
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -382,9 +427,42 @@ Check installed dependencies:
 python -m pip check
 ```
 
+The final recorded unit-test run completed with four passing service tests.
+
 For live Kubernetes integration tests, ensure the target cluster is the intended local Kind cluster and that required services are healthy before sending requests.
 
-## 14. Security
+## 15. Reliability and Chaos Engineering
+
+The project includes controlled experiments to validate recovery and fault-handling behavior.
+
+Completed experiments include:
+
+1. Kubernetes pod deletion and automatic pod recreation.
+2. Controlled service scale-down and restoration.
+3. Five-second Istio-injected request latency.
+4. Controlled HTTP 503 fault injection and recovery.
+5. Product canary routing and canary outage testing.
+6. Inspection of Istio DestinationRule connection-pool and outlier-detection configuration.
+
+The fault-injection routes were removed after testing, and affected services were restored.
+
+The configured resilience policies were inspected, but actual circuit-breaker overflow and endpoint ejection were not demonstrated in the final validation.
+
+See the [technical validation report](docs/technical-report/project-validation-results.md) for experiment evidence and limitations.
+
+## 16. Documentation and Demonstration
+
+The project documentation includes:
+
+- [System Architecture](docs/architecture/architecture.md) — logical platform architecture and component descriptions.
+- [Demo Script](docs/demo/demo-script.md) — suggested 10–15 minute demonstration flow and commands.
+- [Presentation Outline](presentation/presentation-outline.md) — ten-slide academic presentation structure.
+- [Project Validation and Experiment Results](docs/technical-report/project-validation-results.md) — technical evidence, benchmarks, resource measurements, and experiment results.
+- [AKS and Istio Deployment Guide](docs/deployment/aks-istio.md) — deployment guidance for the Azure environment.
+
+The presentation outline is a planning document; final presentation slides and a recorded demo video remain future deliverables.
+
+## 17. Security
 
 - Do not commit `.env`, real API keys, JWT secrets, passwords, certificates, private keys, or Kubernetes Secret values.
 - Use `.env.example` only for non-sensitive placeholders.
@@ -392,22 +470,22 @@ For live Kubernetes integration tests, ensure the target cluster is the intended
 - Keep APISIX Admin API credentials private.
 - Use non-root containers for application workloads.
 - Review third-party image versions and configuration before production deployment.
+- The local Kind Metrics Server configuration uses insecure kubelet TLS for lab compatibility; this is not a production security recommendation.
 
-## 15. Remaining Work
+## 18. Remaining Work and Limitations
 
-The following items remain open:
+The following items remain outside the completed local validation:
 
-1. Perform a dedicated service-mesh versus non-mesh performance comparison.
-2. Perform full application-workload benchmarking beyond health endpoints.
-3. Capture CPU and memory measurements when the Kubernetes Metrics API is available.
-4. Complete the academic presentation slides and 5–8 minute demo video.
+1. Deploy and validate the platform on Azure Kubernetes Service.
+2. Complete a negative test proving that plaintext traffic is rejected under STRICT mTLS policies.
+3. Perform broader application-workload benchmarks beyond health and metrics endpoints.
+4. Run additional randomized performance comparisons with more repetitions.
+5. Complete the final presentation slides and record the demo video.
+6. Expand automated integration and resilience testing, including actual circuit-breaker overflow and endpoint-ejection behavior.
 
-Completed canary, chaos engineering, and initial benchmark results are documented in
-[Project Validation and Experiment Results](technical-report/project-validation-results.md).
+The current validated development environment is a single-node local Kind cluster. Local benchmark results should not be interpreted as production capacity guarantees.
 
-AKS deployment has not been performed; local Kind remains the validated development environment.
-
-## 16. Team
+## 19. Team
 
 - **Abdullah Jan** — Team Leader
 - **Muhammad Rumman Ul Haq** — Team Member
